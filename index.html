@@ -23,6 +23,10 @@
     --funnel:    #b9b9b9;
     --row-hover: #f1f5fb;
     --row-selected: #e3eefb;
+    --type-1:    #257de0;      /* permanent */
+    --type-2:    #f47230;      /* limited */
+    --type-3:    #00b894;      /* exempt */
+    --event:     #6b6b6b;      /* return-to-office markers */
   }
   @media (prefers-color-scheme: dark) {
     :root {
@@ -41,6 +45,10 @@
       --funnel:    #555555;
       --row-hover: #222a35;
       --row-selected: #1f3148;
+      --type-1:    #338ced;
+      --type-2:    #e76624;
+      --type-3:    #00a888;
+      --event:     #a3a3a3;
     }
   }
 
@@ -90,7 +98,30 @@
   .badge.Better  { --dot: var(--better); }
   .badge.In-line { --dot: var(--inline); }
 
-  .grid2 { display: grid; grid-template-columns: 3fr 2fr; gap: 12px; margin-bottom: 12px; }
+  /* Left column: charts that share the same month axis, stacked so they line up.
+     Right column: vacant positions, then the return-to-office timeline. */
+  .dash {
+    display: grid; gap: 12px; margin-bottom: 12px;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    grid-template-areas: "rate vacant" "total rto" "types rto";
+  }
+  #c-rate { grid-area: rate; }   #c-vacant { grid-area: vacant; }
+  #c-total { grid-area: total; } #c-types { grid-area: types; }
+  #c-rto { grid-area: rto; }
+
+  /* Return-to-office timeline */
+  .timeline { list-style: none; margin: 12px 0 0; padding: 0; }
+  .timeline li { display: grid; grid-template-columns: 26px 1fr; gap: 10px; padding: 9px 0; border-top: 1px solid var(--grid); }
+  .timeline li:first-child { border-top: 0; }
+  .num {
+    width: 22px; height: 22px; border-radius: 50%; display: inline-grid; place-items: center;
+    font-size: 12px; font-weight: 700; border: 1.5px solid var(--event); color: var(--text-primary);
+  }
+  .timeline .when { font-size: 12px; color: var(--text-secondary); }
+  .timeline .what { font-weight: 600; font-size: 14px; }
+  .timeline .why  { font-size: 13px; color: var(--text-secondary); }
+  .timeline a { color: inherit; }
+  .tag { font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--border); margin-left: 6px; }
   .chart-box { position: relative; height: 280px; margin-top: 10px; }
   .chart-box.tall { height: 380px; }
 
@@ -119,10 +150,11 @@
 
   footer { margin-top: 20px; color: var(--text-secondary); font-size: 12px; }
   footer p { margin: 4px 0; }
+  footer a { color: inherit; }
 
   @media (max-width: 900px) {
     .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .grid2 { grid-template-columns: 1fr; }
+    .dash { grid-template-columns: minmax(0, 1fr); grid-template-areas: "rate" "vacant" "total" "types" "rto"; }
     select { min-width: 0; width: 100%; }
   }
 </style>
@@ -149,24 +181,41 @@
   <!-- Comparison with statewide over the whole period -->
   <section class="card compare" id="compare" aria-live="polite"></section>
 
-  <section class="grid2">
-    <div class="card">
+  <section class="dash">
+    <div class="card" id="c-rate">
       <h2 id="trend-title">Vacancy rate by month</h2>
       <div class="legend" id="trend-legend"></div>
       <div class="chart-box"><canvas id="trend" aria-label="Line chart of vacancy rate by month"></canvas></div>
       <p class="note" id="trend-note"></p>
     </div>
-    <div class="card">
+
+    <div class="card" id="c-vacant">
       <h2 id="vacant-title">Vacant positions by month</h2>
       <div class="chart-box"><canvas id="vacant" aria-label="Bar chart of vacant positions by month"></canvas></div>
+      <p class="note">Numbered markers are return-to-office events; see the timeline.</p>
     </div>
-  </section>
 
-  <!-- Total positions: is the department growing or shrinking? -->
-  <section class="card" style="margin-bottom:12px">
-    <h2 id="total-title">Total positions by month</h2>
-    <p class="note" id="total-note"></p>
-    <div class="chart-box" style="height:240px"><canvas id="totalpos" aria-label="Line chart of total positions by month"></canvas></div>
+    <!-- Total positions: is the department growing or shrinking? -->
+    <div class="card" id="c-total">
+      <h2 id="total-title">Total positions by month</h2>
+      <p class="note" id="total-note"></p>
+      <div class="chart-box" style="height:240px"><canvas id="totalpos" aria-label="Line chart of total positions by month"></canvas></div>
+    </div>
+
+    <!-- Permanent / limited / exempt -->
+    <div class="card" id="c-types">
+      <h2 id="types-title">Positions by type</h2>
+      <div class="legend" id="types-legend"></div>
+      <div class="chart-box" style="height:240px"><canvas id="types" aria-label="Line chart of permanent, limited and exempt positions by month"></canvas></div>
+      <p class="note">In the source reports these three counts don't always add up to total positions, so they're shown
+        as separate lines rather than stacked.</p>
+    </div>
+
+    <div class="card" id="c-rto">
+      <h2>Return to office: key dates</h2>
+      <p class="note" style="margin-top:2px">Numbers match the markers on the charts.</p>
+      <ol class="timeline" id="timeline"></ol>
+    </div>
   </section>
 
   <section class="card" style="margin-bottom:12px">
@@ -205,6 +254,7 @@
 
   <footer>
     <p id="source"></p>
+    <p>Source code: <a href="https://github.com/marcusdenice/employment-rates">github.com/marcusdenice/employment-rates</a></p>
     <p>Vacancy rate = vacant ÷ total positions. Rates over several months or departments add up vacancies and positions
       first, then divide. "Comparison" uses a 95% confidence range based on each department's average size.
       Public Safety is reported as two units (Civilian and Sworn); State's Attorneys and Sheriffs are combined.</p>
@@ -222,6 +272,80 @@ const FILES = {
   summary:   "data/department_summary.json",
 };
 const ALL = "__all__";
+
+// Return-to-office events. Add new ones here; markers and the timeline update automatically.
+const EVENTS = [
+  { date: "2025-08-07", title: "Governor Scott announces return to office",
+    text: "Remote state employees to work in the office at least 3 days a week starting Dec. 1, 2025.",
+    url: "https://www.wamc.org/news/2025-09-04/remote-state-workers-in-vermont-must-return-to-offices-in-december" },
+  { date: "2025-12-01", title: "Return-to-office policy takes effect",
+    text: "Most remote employees begin 3 office days a week; some departments phased in later because of space.",
+    url: "https://vnews.com/2025/11/06/waterbury-office-space-shortage/" },
+  { date: "2026-04-01", title: "Labor Relations Board rules for VSEA",
+    text: "Board orders the state to rescind the policy; the state appeals to the Vermont Supreme Court.",
+    url: "https://vtdigger.org/2026/04/01/vermont-labor-board-says-state-must-end-return-to-office-requirement-for-employees/" },
+  { date: "2026-09-25", title: "Vermont Supreme Court rules for the state",
+    text: "Unanimous decision reverses the labor board and upholds the governor's authority.",
+    url: "https://www.vermontpublic.org/local-news/2026-09-25/supreme-court-affirms-scotts-return-to-office-mandate-state-employees" },
+  { date: "2026-11-13", title: "Administration sets January 10 return date",
+    text: "Staff told by email that existing remote work arrangements end Jan. 10, 2027.",
+    url: "https://www.newsfromthestates.com/node/440124" },
+  { date: "2027-01-10", title: "Return to office required",
+    text: "State employees must work in person at least 3 days a week.",
+    url: "https://vermontpublic.org/local-news/2026-12-02/january-date-set-state-employees-return-to-office" },
+];
+
+// Chart.js plugin: dashed line + numbered circle for each event inside the chart's month range
+const eventMarkers = {
+  id: "eventMarkers",
+  afterDatasetsDraw(chart) {
+    const x = chart.scales.x, area = chart.chartArea, ctx = chart.ctx;
+    const day = iso => new Date(iso + "T00:00:00").getTime();
+    EVENTS.forEach((e, i) => {
+      const t = day(e.date);
+      const k = months.findIndex(m => day(m) >= t);            // first month-end on/after the event
+      if (k < 0) return;                                        // after the last report
+      const end = day(months[k]);
+      const d = new Date(months[k] + "T00:00:00");
+      const prevEnd = new Date(d.getFullYear(), d.getMonth(), 0).getTime();
+      if (k === 0 && t <= prevEnd) return;                      // before the first report
+      const pos = k - 1 + (t - prevEnd) / (end - prevEnd);      // fractional month position
+      const px = x.getPixelForValue(pos);
+      if (px < area.left - 1 || px > area.right + 1) return;
+
+      ctx.save();
+      ctx.strokeStyle = css("--event");
+      ctx.globalAlpha = 0.7;
+      ctx.setLineDash([3, 3]);
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(px, area.top + 9); ctx.lineTo(px, area.bottom); ctx.stroke();
+      ctx.globalAlpha = 1;
+      ctx.setLineDash([]);
+      ctx.fillStyle = css("--surface-1");
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(px, area.top, 8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = css("--text-primary");
+      ctx.font = "700 10px system-ui, sans-serif";
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText(String(i + 1), px, area.top + 0.5);
+      ctx.restore();
+    });
+  },
+};
+
+function renderTimeline() {
+  const today = new Date().toISOString().slice(0, 10);
+  $("timeline").innerHTML = EVENTS.map((e, i) => `
+    <li>
+      <span class="num">${i + 1}</span>
+      <div>
+        <div class="when">${new Date(e.date + "T00:00:00").toLocaleDateString("en-US", { dateStyle: "long" })}
+          ${e.date > today ? '<span class="tag">Upcoming</span>' : ""}</div>
+        <div class="what">${e.title}</div>
+        <div class="why">${e.text} <a href="${e.url}" target="_blank" rel="noopener">Source</a></div>
+      </div>
+    </li>`).join("");
+}
 
 const css  = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const $    = id => document.getElementById(id);
@@ -306,6 +430,8 @@ async function load() {
     renderTable();
   }));
 
+  renderTimeline();
+
   // Start from the URL hash if present (e.g. #Corrections), so views can be shared
   const fromHash = decodeURIComponent(location.hash.slice(1));
   select(D.summary.some(s => s.department === fromHash) ? fromHash : ALL);
@@ -370,12 +496,14 @@ function render() {
   renderTrend(name, isAll);
   renderVacant(name);
   renderTotal(name);
+  renderTypes(name);
   renderFunnel(swRate / 100);
   renderTable();
 }
 
 const baseOptions = () => ({
   responsive: true, maintainAspectRatio: false, animation: false,
+  layout: { padding: { top: 12 } },          // room for the event markers
   interaction: { mode: "index", intersect: false },
   plugins: {
     legend: { display: false },
@@ -385,7 +513,9 @@ const baseOptions = () => ({
   scales: {
     x: { grid: { display: false }, ticks: { color: css("--text-secondary"), maxRotation: 0, autoSkipPadding: 12 },
          border: { color: css("--border") } },
-    y: { grid: { color: css("--grid") }, ticks: { color: css("--text-secondary") }, border: { display: false } },
+    // Same y-axis width on every month chart, so their plot areas and months line up vertically
+    y: { grid: { color: css("--grid") }, ticks: { color: css("--text-secondary") }, border: { display: false },
+         afterFit: scale => { scale.width = 58; } },
   },
 });
 
@@ -419,7 +549,7 @@ function renderTrend(name, isAll) {
   opts.plugins.tooltip.callbacks = { label: c => c.raw == null ? null : ` ${c.dataset.label}: ${pct(c.raw)}` };
 
   charts.trend?.destroy();
-  charts.trend = new Chart($("trend"), { type: "line", data: { labels: months.map(monthLabel), datasets }, options: opts });
+  charts.trend = new Chart($("trend"), { type: "line", data: { labels: months.map(monthLabel), datasets }, options: opts, plugins: [eventMarkers] });
 }
 
 function renderVacant(name) {
@@ -438,6 +568,7 @@ function renderVacant(name) {
             datasets: [{ label: "Vacant", data: own.map(r => r?.vacant ?? null), backgroundColor: css("--selected"),
                          borderRadius: { topLeft: 4, topRight: 4 }, borderSkipped: "bottom", maxBarThickness: 28 }] },
     options: opts,
+    plugins: [eventMarkers],
   });
 }
 
@@ -479,6 +610,45 @@ function renderTotal(name) {
                          borderColor: css("--selected"), pointBackgroundColor: css("--selected"),
                          borderWidth: 2, pointRadius: 2.5, pointHoverRadius: 5, spanGaps: false, tension: 0 }] },
     options: opts,
+    plugins: [eventMarkers],
+  });
+}
+
+function renderTypes(name) {
+  const own = seriesFor(selected);
+  const rows = own.filter(Boolean);
+  const first = rows[0], last = rows.at(-1);
+  const types = [
+    { key: "permanent", label: "Permanent", color: css("--type-1") },
+    { key: "limited",   label: "Limited",   color: css("--type-2") },
+    { key: "exempt",    label: "Exempt",    color: css("--type-3") },
+  ];
+
+  $("types-title").textContent = `Positions by type: ${name}`;
+  // Legend doubles as labels: latest count and change since the first report
+  $("types-legend").innerHTML = types.map(t => {
+    const ch = last[t.key] - first[t.key];
+    return `<span><i class="swatch-line" style="--c:${t.color}"></i>${t.label}: ` +
+           `<strong style="color:var(--text-primary)">${fmt(last[t.key])}</strong> ` +
+           `(${ch > 0 ? "+" : ch < 0 ? "−" : "±"}${fmt(Math.abs(ch))} since ${monthLabel(first.report_month)})</span>`;
+  }).join("");
+
+  const opts = baseOptions();
+  opts.scales.y.beginAtZero = true;
+  opts.scales.y.ticks.precision = 0;
+  opts.scales.y.ticks.callback = v => v.toLocaleString("en-US");
+  opts.plugins.tooltip.callbacks = { label: c => c.raw == null ? null : ` ${c.dataset.label}: ${fmt(c.raw)}` };
+
+  charts.types?.destroy();
+  charts.types = new Chart($("types"), {
+    type: "line",
+    data: { labels: months.map(monthLabel),
+            datasets: types.map(t => ({ label: t.label, data: own.map(r => r?.[t.key] ?? null),
+                                        borderColor: t.color, pointBackgroundColor: t.color,
+                                        borderWidth: 2, pointRadius: 2.5, pointHoverRadius: 5,
+                                        spanGaps: false, tension: 0 })) },
+    options: opts,
+    plugins: [eventMarkers],
   });
 }
 
@@ -509,6 +679,7 @@ function renderFunnel(p0) {
   ];
 
   const opts = baseOptions();
+  delete opts.scales.y.afterFit;            // the size chart has an axis title; let it size itself
   opts.interaction = { mode: "nearest", intersect: true };
   opts.scales.x = { type: "logarithmic", min: nMin, max: nMax,
     title: { display: true, text: "Average positions (log scale)", color: css("--text-secondary") },
