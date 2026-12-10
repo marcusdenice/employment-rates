@@ -1,0 +1,64 @@
+resources:
+  jobs:
+    vt_positions_monthly:
+      name: vt_positions_monthly
+      email_notifications:
+        on_failure:
+          - you@example.com
+      schedule:
+        quartz_cron_expression: 0 0 7 20-31,1-7 * ?
+        timezone_id: America/New_York
+        pause_status: UNPAUSED
+      tasks:
+        - task_key: 01a_ingest_api
+          notebook_task:
+            notebook_path: /Workspace/Users/you@example.com/employee-tracker/employment-rates/notebooks/01_bronze/01a_ingest_api
+            source: WORKSPACE
+        - task_key: has_new_data
+          depends_on:
+            - task_key: 01a_ingest_api
+          condition_task:
+            op: EQUAL_TO
+            left: "{{tasks.01a_ingest_api.values.new_data}}"
+            right: "true"
+        - task_key: 01b_bronze_load
+          depends_on:
+            - task_key: has_new_data
+              outcome: "true"
+          notebook_task:
+            notebook_path: /Workspace/Users/you@example.com/employee-tracker/employment-rates/notebooks/01_bronze/01b_bronze_load
+            source: WORKSPACE
+        - task_key: 02_silver_load
+          depends_on:
+            - task_key: 01b_bronze_load
+          notebook_task:
+            notebook_path: /Workspace/Users/you@example.com/employee-tracker/employment-rates/notebooks/02_silver/02_silver_load
+            source: WORKSPACE
+        - task_key: 03a_gold_statewide_month
+          depends_on:
+            - task_key: 02_silver_load
+          notebook_task:
+            notebook_path: /Workspace/Users/you@example.com/employee-tracker/employment-rates/notebooks/03_gold/03a_gold_vt_statewide_month
+            source: WORKSPACE
+        - task_key: 03b_gold_department_month
+          depends_on:
+            - task_key: 03a_gold_statewide_month
+          notebook_task:
+            notebook_path: /Workspace/Users/you@example.com/employee-tracker/employment-rates/notebooks/03_gold/03b_gold_vt_department_month
+            source: WORKSPACE
+        - task_key: 03c_gold_department_summary
+          depends_on:
+            - task_key: 03b_gold_department_month
+          notebook_task:
+            notebook_path: /Workspace/Users/you@example.com/employee-tracker/employment-rates/notebooks/03_gold/03c_gold_vt_department_summary
+            source: WORKSPACE
+        - task_key: 04_export_json
+          depends_on:
+            - task_key: 03c_gold_department_summary
+          notebook_task:
+            notebook_path: /Workspace/Users/you@example.com/employee-tracker/employment-rates/notebooks/04_publish/04_export_JSON
+            source: WORKSPACE
+      queue:
+        enabled: true
+      performance_target: PERFORMANCE_OPTIMIZED
+      parent_path: /Workspace/Users/you@example.com
