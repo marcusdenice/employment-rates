@@ -1,8 +1,8 @@
 # Vermont Executive Branch Position Vacancies
 
-A monthly dashboard of filled and vacant positions in Vermont's Executive Branch, by department.
+A employee dashboard of filled and vacant positions in Vermont's Executive Branch, by department.
 It tracks vacancy rates over time, compares each department with the statewide rate, and marks
-key dates in the state's return-to-office policy.
+key dates in the state's return-to-office(commute) policy.
 
 **Live page:** https://marcusdenice.github.io/employment-rates/
 
