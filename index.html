@@ -162,6 +162,13 @@
     </div>
   </section>
 
+  <!-- Total positions: is the department growing or shrinking? -->
+  <section class="card" style="margin-bottom:12px">
+    <h2 id="total-title">Total positions by month</h2>
+    <p class="note" id="total-note"></p>
+    <div class="chart-box" style="height:240px"><canvas id="totalpos" aria-label="Line chart of total positions by month"></canvas></div>
+  </section>
+
   <section class="card" style="margin-bottom:12px">
     <h2>Vacancy rate vs department size, whole period</h2>
     <div class="legend">
@@ -362,6 +369,7 @@ function render() {
 
   renderTrend(name, isAll);
   renderVacant(name);
+  renderTotal(name);
   renderFunnel(swRate / 100);
   renderTable();
 }
@@ -429,6 +437,47 @@ function renderVacant(name) {
     data: { labels: months.map(monthLabel),
             datasets: [{ label: "Vacant", data: own.map(r => r?.vacant ?? null), backgroundColor: css("--selected"),
                          borderRadius: { topLeft: 4, topRight: 4 }, borderSkipped: "bottom", maxBarThickness: 28 }] },
+    options: opts,
+  });
+}
+
+function renderTotal(name) {
+  const own = seriesFor(selected);
+  const rows = own.filter(Boolean);
+  const first = rows[0], last = rows.at(-1);
+  const diff = last.total_positions - first.total_positions;
+  const diffPct = diff / first.total_positions * 100;
+  const sign = diff > 0 ? "+" : diff < 0 ? "−" : "";
+
+  $("total-title").textContent = `Total positions by month: ${name}`;
+  $("total-note").textContent =
+    `${fmt(first.total_positions)} in ${monthLabel(first.report_month)} → ${fmt(last.total_positions)} in ` +
+    `${monthLabel(last.report_month)} (${sign}${fmt(Math.abs(diff))}, ${sign}${Math.abs(diffPct).toFixed(1)}%). ` +
+    `The axis doesn't start at zero, so small changes are visible.`;
+
+  const opts = baseOptions();
+  opts.scales.y.beginAtZero = false;
+  opts.scales.y.grace = "10%";            // breathing room above and below the line
+  opts.scales.y.ticks.precision = 0;
+  opts.scales.y.ticks.callback = v => v.toLocaleString("en-US");
+  opts.plugins.tooltip.callbacks = {
+    label: c => {
+      const r = own[c.dataIndex];
+      if (!r) return null;
+      const prev = own.slice(0, c.dataIndex).filter(Boolean).at(-1);
+      const ch = prev ? r.total_positions - prev.total_positions : null;
+      return ` ${fmt(r.total_positions)} positions` +
+             (ch == null ? "" : ` (${ch > 0 ? "+" : ch < 0 ? "−" : "±"}${fmt(Math.abs(ch))} vs ${monthLabel(prev.report_month)})`);
+    },
+  };
+
+  charts.total?.destroy();
+  charts.total = new Chart($("totalpos"), {
+    type: "line",
+    data: { labels: months.map(monthLabel),
+            datasets: [{ label: "Total positions", data: own.map(r => r?.total_positions ?? null),
+                         borderColor: css("--selected"), pointBackgroundColor: css("--selected"),
+                         borderWidth: 2, pointRadius: 2.5, pointHoverRadius: 5, spanGaps: false, tension: 0 }] },
     options: opts,
   });
 }
