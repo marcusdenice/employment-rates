@@ -105,16 +105,6 @@ PDF and an API snapshot land in the same month, silver keeps the later one.
   so it can't be recovered there.
 - Some department names are cut off in the PDF and restored in silver.
 
-## Preview locally
-
-Browsers block a page opened from disk from reading `data/`, so serve the folder:
-
-```bash
-python -m http.server
-```
-
-Then open http://localhost:8000.
-
 ## Return-to-office dates
 
 The timeline and chart markers come from the `EVENTS` list near the top of the script in
