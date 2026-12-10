@@ -27,6 +27,8 @@
     --type-2:    #f47230;      /* limited */
     --type-3:    #00b894;      /* exempt */
     --event:     #6b6b6b;      /* return-to-office markers */
+    --increase:  #2370cd;      /* diverging: positions added */
+    --decrease:  #dc3c3d;      /* diverging: positions cut */
   }
   @media (prefers-color-scheme: dark) {
     :root {
@@ -49,6 +51,8 @@
       --type-2:    #e76624;
       --type-3:    #00a888;
       --event:     #a3a3a3;
+      --increase:  #519ced;
+      --decrease:  #eb6263;
     }
   }
 
@@ -121,6 +125,9 @@
   .timeline .what { font-weight: 600; font-size: 14px; }
   .timeline .why  { font-size: 13px; color: var(--text-secondary); }
   .timeline a { color: inherit; }
+  .change-controls { display: flex; gap: 10px 16px; flex-wrap: wrap; align-items: center; margin-top: 10px; font-size: 14px; }
+  .change-controls select { min-width: 0; padding: 5px 8px; }
+  .change-summary { margin: 10px 0 0; font-size: 14px; }
   .tag { font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--border); margin-left: 6px; }
   .chart-box { position: relative; height: 280px; margin-top: 10px; }
   .chart-box.tall { height: 380px; }
@@ -216,6 +223,29 @@
       <p class="note" style="margin-top:2px">Numbers match the markers on the charts.</p>
       <ol class="timeline" id="timeline"></ol>
     </div>
+  </section>
+
+  <!-- Which departments gained or lost positions between two reports -->
+  <section class="card" style="margin-bottom:12px">
+    <h2>Where positions changed, by department</h2>
+    <div class="change-controls">
+      <label>From <select id="chg-from"></select></label>
+      <label>To <select id="chg-to"></select></label>
+      <label>Measure
+        <select id="chg-measure">
+          <option value="total_positions">Total positions</option>
+          <option value="filled">Filled positions</option>
+          <option value="vacant">Vacant positions</option>
+        </select>
+      </label>
+    </div>
+    <p class="change-summary" id="chg-summary"></p>
+    <div class="legend">
+      <span><i class="swatch-dot" style="--c:var(--increase)"></i>Added</span>
+      <span><i class="swatch-dot" style="--c:var(--decrease)"></i>Cut</span>
+    </div>
+    <div class="chart-box" id="chg-box"><canvas id="changes" aria-label="Bar chart of change in positions by department"></canvas></div>
+    <p class="note" id="chg-note"></p>
   </section>
 
   <section class="card" style="margin-bottom:12px">
@@ -333,6 +363,118 @@ const eventMarkers = {
   },
 };
 
+// ---------------------------------------------------------------------------
+// Where positions changed: each department's change between two reports
+// ---------------------------------------------------------------------------
+function setupChanges() {
+  const reports = D.statewide.map(r => r.report_month);       // months that have a report
+  const fill = (id, value) => {
+    const el = $(id);
+    reports.forEach(m => el.add(new Option(monthLabel(m), m)));
+    el.value = value;
+    el.addEventListener("change", renderChanges);
+  };
+  fill("chg-from", reports.at(-2));                           // default: previous report
+  fill("chg-to",   reports.at(-1));                           //          → latest report
+  $("chg-measure").addEventListener("change", renderChanges);
+}
+
+function renderChanges() {
+  let from = $("chg-from").value, to = $("chg-to").value;
+  const measure = $("chg-measure").value;
+  const measureName = $("chg-measure").selectedOptions[0].text.toLowerCase();
+  if (from > to) [from, to] = [to, from];                      // allow picking in either order
+
+  // Each department's value in the two reports
+  const at = m => Object.fromEntries(D.deptMonth.filter(r => r.report_month === m).map(r => [r.department, r[measure]]));
+  const a = at(from), b = at(to);
+  const depts = [...new Set([...Object.keys(a), ...Object.keys(b)])];
+
+  const rows = depts.map(d => ({ department: d, before: a[d] ?? 0, after: b[d] ?? 0,
+                                 missing: !(d in a) || !(d in b) }))
+                    .map(r => ({ ...r, change: r.after - r.before }));
+  const changed = rows.filter(r => r.change !== 0).sort((x, y) => x.change - y.change);   // biggest cuts first
+
+  // Summary line: statewide net change, and how much of it is added vs cut
+  const sw = m => D.statewide.find(r => r.report_month === m)?.[measure] ?? 0;
+  const net = sw(to) - sw(from);
+  const added = changed.filter(r => r.change > 0).reduce((s, r) => s + r.change, 0);
+  const cut   = changed.filter(r => r.change < 0).reduce((s, r) => s + r.change, 0);
+  const signed = n => (n > 0 ? "+" : n < 0 ? "−" : "±") + fmt(Math.abs(n));
+  const nDepts = n => `${n} department${n === 1 ? "" : "s"}`;
+  $("chg-summary").innerHTML = from === to
+    ? "Pick two different reports to compare."
+    : `<strong>Statewide ${measureName}: ${fmt(sw(from))} → ${fmt(sw(to))} (${signed(net)})</strong> between ` +
+      `${monthLabel(from)} and ${monthLabel(to)}. ${nDepts(changed.filter(r => r.change > 0).length)} added ` +
+      `${fmt(added)}, ${nDepts(changed.filter(r => r.change < 0).length)} cut ${fmt(-cut)}, ` +
+      `${nDepts(rows.length - changed.length)} unchanged.`;
+
+  const notes = [];
+  if (rows.some(r => r.missing)) notes.push("A department missing from one report is counted as 0 in that report.");
+  notes.push("Click a bar to select that department.");
+  $("chg-note").textContent = notes.join(" ");
+
+  // Chart height grows with the number of departments shown
+  $("chg-box").style.height = Math.max(120, changed.length * 26 + 50) + "px";
+
+  const opts = baseOptions();
+  delete opts.scales.y.afterFit;
+  opts.layout = { padding: { right: 36 } };                   // room for value labels
+  opts.indexAxis = "y";
+  opts.interaction = { mode: "nearest", axis: "y", intersect: false };
+  opts.scales.x = { grid: { color: css("--grid") }, border: { display: false }, grace: "12%",   // room for labels
+                    ticks: { color: css("--text-secondary"), precision: 0 } };
+  opts.scales.y = { grid: { display: false }, border: { color: css("--border") },
+                    ticks: { color: css("--text-primary"), autoSkip: false } };
+  opts.plugins.tooltip.callbacks = {
+    title: items => changed[items[0].dataIndex].department,
+    label: c => { const r = changed[c.dataIndex];
+                  return ` ${fmt(r.before)} → ${fmt(r.after)} (${signed(r.change)})`; },
+  };
+  opts.onClick = (evt, els) => { if (els[0]) select(changed[els[0].index].department); };
+  opts.onHover = (evt, els) => { evt.native.target.style.cursor = els.length ? "pointer" : "default"; };
+
+  // Value label at the end of each bar
+  const valueLabels = {
+    id: "valueLabels",
+    afterDatasetsDraw(chart) {
+      const ctx = chart.ctx;
+      ctx.save();
+      ctx.font = "600 12px system-ui, sans-serif";
+      ctx.fillStyle = css("--text-primary");
+      ctx.textBaseline = "middle";
+      chart.getDatasetMeta(0).data.forEach((bar, i) => {
+        const v = changed[i].change;
+        ctx.textAlign = v > 0 ? "left" : "right";
+        ctx.fillText(signed(v), bar.x + (v > 0 ? 6 : -6), bar.y);
+      });
+      ctx.restore();
+    },
+  };
+
+  charts.changes?.destroy();
+  if (!changed.length || from === to) {
+    $("chg-box").style.height = "0px";
+    if (from !== to) $("chg-summary").innerHTML += " No department changed.";
+    return;
+  }
+  charts.changes = new Chart($("changes"), {
+    type: "bar",
+    data: {
+      labels: changed.map(r => r.department),
+      datasets: [{
+        data: changed.map(r => r.change),
+        backgroundColor: changed.map(r => r.change > 0 ? css("--increase") : css("--decrease")),
+        borderColor: changed.map(r => r.department === selected ? css("--text-primary") : "transparent"),
+        borderWidth: changed.map(r => r.department === selected ? 2 : 0),
+        borderRadius: 4, borderSkipped: false, maxBarThickness: 18,
+      }],
+    },
+    options: opts,
+    plugins: [valueLabels],
+  });
+}
+
 function renderTimeline() {
   const today = new Date().toISOString().slice(0, 10);
   $("timeline").innerHTML = EVENTS.map((e, i) => `
@@ -431,6 +573,7 @@ async function load() {
   }));
 
   renderTimeline();
+  setupChanges();
 
   // Start from the URL hash if present (e.g. #Corrections), so views can be shared
   const fromHash = decodeURIComponent(location.hash.slice(1));
@@ -497,6 +640,7 @@ function render() {
   renderVacant(name);
   renderTotal(name);
   renderTypes(name);
+  renderChanges();
   renderFunnel(swRate / 100);
   renderTable();
 }
