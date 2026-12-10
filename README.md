@@ -87,18 +87,7 @@ README.md
   so the page shows them as separate lines, not stacked.
 - Reports are snapshots near month-end. A report dated in the first days of a month counts
   as the previous month (e.g. 12/01/2025 → November 2025).
-- **September 2026** has no report and shows as a gap.
 - Some department names are cut off in the PDF and restored in silver.
-
-## Preview locally
-
-Browsers block a page opened from disk from reading `data/`, so serve the folder:
-
-```bash
-python -m http.server
-```
-
-Then open http://localhost:8000.
 
 ## Return-to-office dates
 
